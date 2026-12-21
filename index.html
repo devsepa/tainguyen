@@ -89,6 +89,7 @@
           chatgpt: "Kho ChatGPT",
           "tao-ig": "Tạo IG / FB",
           "lich-su": "Lịch sử",
+          "thung-rac": "Thùng rác",
           "cai-dat": "Cài đặt",
         };
         const DEF = {
@@ -204,6 +205,7 @@
           chatgpt: "chatgpt",
           "tao-ig": "instagram",
           "lich-su": "clock",
+          "thung-rac": "folder",
           "cai-dat": "gear",
         };
         const SUB = {
@@ -213,6 +215,7 @@
           chatgpt: "Kho tài khoản ChatGPT: Mail, Pass, 2FA & ngày sử dụng",
           "tao-ig": "Tạo tài khoản Instagram qua trình duyệt cục bộ",
           "lich-su": "Các thay đổi gần đây",
+          "thung-rac": "Xem và khôi phục tài khoản đã chuyển vào thùng rác",
           "cai-dat": "Trạng thái, bảo mật và dữ liệu",
         };
         const esc = (v) =>
@@ -653,6 +656,12 @@
             );
             return false;
           }
+          if(del.length){
+            const deletionGeneration=authGeneration;
+            try{if(!cloudWorkspace||!cloudApi?.trashReady||await cloudApi.trashReady()!==true)throw Error('Archive unavailable')}
+            catch{toast('Chưa bật bảo vệ dữ liệu trên Supabase. Thao tác xoá đã bị chặn để tránh mất dữ liệu.','error');return false}
+            if(deletionGeneration!==authGeneration||!canWrite())return false;
+          }
           mutationEpoch++;
           if (cloudWorkspace) {
             const generation = authGeneration,
@@ -928,6 +937,7 @@
             chatgpt: chatgptView,
             "tao-ig": renderIgTool,
             "lich-su": history,
+            "thung-rac": trashView,
             "cai-dat": config,
           })[r](v, list);
           if (!canWrite())
@@ -3669,6 +3679,41 @@
             },
           );
         }
+        let trashRequest=0;
+        async function trashView(v){
+          const request=++trashRequest,generation=authGeneration;
+          v.innerHTML='<section class="panel"><h2>Thùng rác</h2><p>Đang tải…</p></section>';
+          try{
+            if(!cloudApi?.trash)throw Error('Archive unavailable');
+            const rows=await cloudApi.trash();
+            if(request!==trashRequest||generation!==authGeneration||route()!=='thung-rac'||!ready())return;
+            const pending=rows.filter(r=>!r.restored_at).sort((a,b)=>String(b.deleted_at).localeCompare(String(a.deleted_at)));
+            v.innerHTML='<section class="panel"><h2>Thùng rác</h2><p class="muted">Tài khoản được giữ nguyên để khôi phục. Không tự động xoá vĩnh viễn. Chỉ ghi nhận các lần xoá sau khi bật tính năng.</p><div class="tools"><input id="trashSearch" type="search" placeholder="Tìm UID, tên, email" aria-label="Tìm trong thùng rác"><button data-act="reloadTrash">Tải lại</button></div><div id="trashRows"></div></section>';
+            const draw=()=>{
+              const q=norm($('#trashSearch').value);
+              $('#trashRows').innerHTML=pending.filter(r=>norm([r.uid,r.data?.name,r.data?.email].join(' ')).includes(q)).map(r=>'<div class="row"><span><b class="mono">'+esc(r.uid)+'</b><br>'+esc(r.data?.name||r.data?.email||'')+'<br><small class="muted">Đã xoá: '+esc(fmtTime(r.deleted_at))+'</small></span><button data-act="restoreTrash" data-v="'+esc(r.id)+'" '+(canWrite()?'':'disabled')+'>Khôi phục</button></div>').join('')||'<p class="empty">Không có tài khoản trong thùng rác khớp tìm kiếm.</p>';
+            };$('#trashSearch').oninput=draw;draw();
+          }catch{
+            if(generation!==authGeneration||route()!=='thung-rac')return;
+            v.innerHTML='<section class="panel"><h2>Thùng rác chưa sẵn sàng</h2><p>Cần chạy bản cập nhật SQL trên Supabase. Các thao tác xoá đã bị chặn trong bản web này để bảo vệ dữ liệu.</p><button data-act="reloadTrash">Thử lại</button></section>';
+          }
+        }
+        function restoreTrash(id){
+          if(!canWrite())return toast('Bạn không có quyền khôi phục hoặc hệ thống đang lưu','error');
+          ask('Khôi phục tài khoản','Đưa tài khoản trở lại kho? Nếu UID đã tồn tại, hệ thống sẽ từ chối ghi đè.',async()=>{
+            if(!canWrite())return false;
+            const generation=authGeneration;cloudBusy=true;saveState();
+            try{
+              await cloudApi.restore(id);
+              const state=await cloudWorkspace.load();
+              if(generation!==authGeneration)return false;
+              applyCloudState(state);cloudError='';toast('Đã khôi phục tài khoản');return true;
+            }catch(error){
+              if(generation===authGeneration)toast(error.code==='23505'?'UID đã tồn tại trong kho. Không ghi đè dữ liệu.':'Chưa hoàn tất khôi phục. Bấm Tải lại để kiểm tra trước khi thử lại.','error');
+              return false;
+            }finally{if(generation===authGeneration){cloudBusy=false;render()}}
+          });
+        }
         function history(v, list) {
           const h = list
             .flatMap((a) => (a.hist || []).map((x) => ({ ...x, a })))
@@ -4444,11 +4489,13 @@
             const rem = 30 - (Math.floor(Date.now() / 1000) % 30);
             return copy(c, `Đã sao chép mã 2FA: ${c} (còn ${rem}s)`);
           },
+          restoreTrash: restoreTrash,
+          reloadTrash:()=>trashView($("#view")),
           del: (u) =>
-            ask("Xoá tài khoản", "Xoá tài khoản này?", async () => {
+            ask("Xoá tài khoản", "Chuyển tài khoản vào thùng rác? Bạn có thể khôi phục sau.", async () => {
               if (!(await commit([], [u]))) return false;
               $("#drawer").close();
-              toast("Đã xoá tài khoản");
+              toast("Đã chuyển tài khoản vào thùng rác");
             }),
           filter: (v) => {
             resetF();
@@ -4498,15 +4545,15 @@
           bCopy: () => copy([...sel].join("\n")),
           bExport: () => exportDialog(true),
           bDel: () =>
-            ask("Xoá tài khoản", "Xoá các tài khoản đã chọn?", async () => {
+            ask("Xoá tài khoản", "Chuyển các tài khoản đã chọn vào thùng rác? Có thể khôi phục sau.", async () => {
               if (!(await commit([], [...sel]))) return false;
               sel.clear();
               render();
-              toast("Đã xoá tài khoản đã chọn");
+              toast("Đã chuyển tài khoản đã chọn vào thùng rác");
             }),
           bCheck: () => bulk(() => ({ checked: today() }), "Đã cập nhật"),
           wipe: () =>
-            ask("Xoá toàn bộ", "Xoá toàn bộ tài khoản?", async () => {
+            ask("Xoá toàn bộ", "Chuyển toàn bộ tài khoản vào thùng rác? Dữ liệu sẽ được giữ để khôi phục.", async () => {
               if (
                 !(await commit(
                   [],
@@ -4514,7 +4561,7 @@
                 ))
               )
                 return false;
-              toast("Đã xoá toàn bộ tài khoản");
+              toast("Đã chuyển toàn bộ tài khoản vào thùng rác");
             }),
           migrate: migrateLocal,
           sAdd: () =>

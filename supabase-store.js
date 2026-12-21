@@ -66,6 +66,9 @@
         return result[0]?.role||null;
       },
       apply,
+      trash:()=>rows('mxh_resource_trash','id'),
+      trashReady:()=>request('rpc/mxh_trash_ready',{}),
+      restore:archive_id=>request('rpc/mxh_restore',{archive_id}),
       writeResources:changes=>apply(changes,[]),
       writeMeta:change=>apply([],[change])
     };
