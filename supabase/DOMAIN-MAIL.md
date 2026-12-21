@@ -1,6 +1,8 @@
 # Mail domain: triển khai online
 
-Trạng thái mã: có giao diện và kiểm thử cục bộ. Bản này chưa tự triển khai bảng/API/Worker hoặc đổi routing. Không cần App Password Gmail trong trình duyệt.
+Trạng thái 21/12/2026: đã triển khai bảng, API Supabase `domain-mail` và Worker `mxh-domain-mail`. Khoá ingest đã được cài vào Secrets của hai dịch vụ. Kiểm tra API thực tế: chặn truy cập chưa đăng nhập và khoá ingest sai; khoá đúng kết nối được database. Hai bảng mail đã bật RLS. Không cần App Password Gmail trong trình duyệt.
+
+**Còn chờ kích hoạt:** chưa đổi Email Routing vì phiên Cloudflare CLI thiếu quyền `email_routing:write`. Worker đã được tải lên nhưng chưa gắn mục tiêu nhận thư. Cần đăng nhập lại CLI với quyền routing hoặc đổi catch-all qua Dashboard, kiểm tra Gmail đích còn Verified, rồi gửi thư thử vào địa chỉ đã tạo trên web. Chưa xác nhận nhận thư end-to-end cho tới khi bước này hoàn tất.
 
 ## Luồng và quyền
 
@@ -34,4 +36,4 @@ Cloudflare catch-all → Email Worker → API ingest có secret riêng → hộp
 
 `node --test domain-mail.test.cjs email-worker.test.cjs domain-mail-ui.test.cjs domain-mail-app.test.cjs`
 
-Test dùng tài khoản/thư mẫu và API giả lập, không gửi thư thật. Cần kết nối lại Supabase/Cloudflare để triển khai; token connector hiện trả `token_revoked` trong lần kiểm tra ngày 27/11/2026.
+13 kiểm tra cục bộ đã qua. Chưa gửi thư thật; cần kiểm tra nhận thư end-to-end sau khi kích hoạt routing.
