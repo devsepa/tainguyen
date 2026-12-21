@@ -22,6 +22,8 @@ alter table public.mxh_domain_messages enable row level security;
 revoke all on public.mxh_domain_mailboxes,public.mxh_domain_messages from anon,authenticated;
 grant select on public.mxh_domain_mailboxes,public.mxh_domain_messages to authenticated;
 grant all on public.mxh_domain_mailboxes,public.mxh_domain_messages to service_role;
+-- Backend validates the signed-in user's membership before returning any mail.
+grant select on public.mxh_members to service_role;
 drop policy if exists mxh_domain_member_boxes on public.mxh_domain_mailboxes;
 create policy mxh_domain_member_boxes on public.mxh_domain_mailboxes for select to authenticated
 using(exists(select 1 from public.mxh_members where user_id=(select auth.uid())));
