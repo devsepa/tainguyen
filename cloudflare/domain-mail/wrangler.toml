@@ -2,6 +2,7 @@ name = "mxh-domain-mail"
 main = "index.js"
 compatibility_date = "2026-11-27"
 workers_dev = false
+addresses = ["*@devsepa.id.vn"]
 
 [vars]
 INGEST_URL = "https://uecdimszburryafqtszf.supabase.co/functions/v1/domain-mail"

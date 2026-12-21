@@ -2,7 +2,7 @@
 
 Trạng thái 21/12/2026: đã triển khai bảng, API Supabase `domain-mail` và Worker `mxh-domain-mail`. Khoá ingest đã được cài vào Secrets của hai dịch vụ. Kiểm tra API thực tế: chặn truy cập chưa đăng nhập và khoá ingest sai; khoá đúng kết nối được database. Hai bảng mail đã bật RLS. Không cần App Password Gmail trong trình duyệt.
 
-**Còn chờ kích hoạt:** chưa đổi Email Routing vì phiên Cloudflare CLI thiếu quyền `email_routing:write`. Worker đã được tải lên nhưng chưa gắn mục tiêu nhận thư. Cần đăng nhập lại CLI với quyền routing hoặc đổi catch-all qua Dashboard, kiểm tra Gmail đích còn Verified, rồi gửi thư thử vào địa chỉ đã tạo trên web. Chưa xác nhận nhận thư end-to-end cho tới khi bước này hoàn tất.
+**Đã kích hoạt routing:** catch-all `*@devsepa.id.vn` được gắn vào Worker `mxh-domain-mail` bằng trường `addresses` của Wrangler; Gmail đích đã xác minh. Lệnh `wrangler email routing rules update` bản 4.169.0 từ chối action worker cho catch-all, nên dùng luồng deploy/tiếp quản địa chỉ chính thức của Worker. Không sửa MX hoặc nameserver. Cần người dùng tạo địa chỉ trên web và gửi một thư thử để xác nhận nhận thư end-to-end; tại thời điểm bật routing, database chưa có hộp thư hoặc thư nào.
 
 ## Luồng và quyền
 
@@ -20,7 +20,7 @@ Cloudflare catch-all → Email Worker → API ingest có secret riêng → hộp
 4. Triển khai `supabase/functions/domain-mail` với JWT gateway verification **tắt** (`supabase functions deploy domain-mail --no-verify-jwt`). Bắt buộc tắt gateway cho Worker gọi bằng secret; handler tự xác minh JWT người dùng và tư cách thành viên cho các thao tác web. Chưa bật catch-all cho tới khi kiểm tra API tạo/list hộp thư thành công.
 5. Trong `cloudflare/domain-mail`: chạy `npm ci`, kiểm tra `wrangler.toml` đúng URL và Gmail đích, đặt secret bằng `npx wrangler secret put DOMAIN_MAIL_INGEST_SECRET`, sau đó `npm run check` và `npm run deploy`. Gmail đích phải còn Verified trong Email Routing.
 6. Publish các file web `index.html`, `domain-mail.js` cùng các tài nguyên hiện có. Bản local chạy bằng IG-Tool.bat cũng phục vụ file mới.
-7. Trên web đăng nhập → Kho Gmail → **Mail domain** → tạo một địa chỉ thử. Sau đó đổi catch-all ở Cloudflare từ **Send to an email** sang **Send to a Worker**, chọn `mxh-domain-mail`.
+7. Trên web đăng nhập → Kho Gmail → **Mail domain** → tạo một địa chỉ thử. Catch-all đã là **Send to a Worker**, `mxh-domain-mail`; `addresses = ["*@devsepa.id.vn"]` trong cấu hình quản lý routing cho các lần deploy tiếp theo.
 8. Gửi một thư thử từ hộp thư khác tới địa chỉ vừa tạo, kiểm tra đủ cả tab Mail domain và Gmail. Chỉ kết luận hoạt động online sau bước này.
 
 ## Giới hạn và vận hành
