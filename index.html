@@ -87,6 +87,7 @@
           "tai-khoan": "Tài khoản MXH",
           gmail: "Kho Gmail",
           chatgpt: "Kho ChatGPT",
+          tiktok: "Kho TikTok",
           "tao-ig": "Tạo IG / FB",
           "lich-su": "Lịch sử",
           "thung-rac": "Thùng rác",
@@ -166,7 +167,9 @@
           chatgpt:
             '<path d="M12 3a4.5 4.5 0 0 1 4.5 4.5v1.1a4.5 4.5 0 0 1 2.6 6.4 4.5 4.5 0 0 1-5.6 5.6A4.5 4.5 0 0 1 7.5 19a4.5 4.5 0 0 1-2.6-6.4 4.5 4.5 0 0 1 2.6-5.1A4.5 4.5 0 0 1 12 3z"/><circle cx="12" cy="12" r="2.2"/>',
         };
+        PATHS.tiktok='<path d="M14 3v12a4 4 0 1 1-4-4M14 3c0 4 2 6 6 6"/>';
         const PLATFORMS = {
+          tiktok: {id:'tiktok',name:'TikTok',color:'#25f4ee',icon:'tiktok',url:uid=>'https://www.tiktok.com/@'+encodeURIComponent(String(uid).replace(/^@/,''))},
           facebook: {
             id: "facebook",
             name: "Facebook",
@@ -189,7 +192,8 @@
         const plat = (p) => PLATFORMS[p] || PLATFORMS.facebook;
         const platOf = (a) => PLATFORMS[a?.platform] || PLATFORMS.facebook;
         const isSocial = (a) =>
-          a?.platform !== "gmail" && a?.platform !== "chatgpt";
+          a?.platform !== "gmail" && a?.platform !== "chatgpt" && a?.platform !== "tiktok";
+        const inAccountScope=a=>route()==="tiktok"?a?.platform==="tiktok":isSocial(a);
         const pillPlat = (p) => {
           const pl = plat(p);
           return `<span class="pill" style="--c:${pl.color};gap:5px">${icon(pl.icon)}${pl.name}</span>`;
@@ -203,6 +207,7 @@
           "tai-khoan": "users",
           gmail: "mail",
           chatgpt: "chatgpt",
+          tiktok: "tiktok",
           "tao-ig": "instagram",
           "lich-su": "clock",
           "thung-rac": "folder",
@@ -213,6 +218,7 @@
           "tai-khoan": "Tra cứu, cập nhật tài khoản Facebook & Instagram",
           gmail: "Lưu trữ tài khoản Gmail, mật khẩu và ghi chú",
           chatgpt: "Kho tài khoản ChatGPT: Mail, Pass, 2FA & ngày sử dụng",
+          tiktok: "Lưu trữ tài khoản TikTok, mật khẩu, email và ghi chú",
           "tao-ig": "Tạo tài khoản Instagram qua trình duyệt cục bộ",
           "lich-su": "Các thay đổi gần đây",
           "thung-rac": "Xem và khôi phục tài khoản đã chuyển vào thùng rác",
@@ -873,7 +879,7 @@
             .filter(([k]) => k !== "tao-ig" || location.port === "4312")
             .map(
               ([k, v]) =>
-                `<a href="#${k}" ${k === r ? 'aria-current="page"' : ""}>${icon(NAVI[k])}${v}${k === "tai-khoan" && ready() ? `<span class="num">${list.filter(isSocial).length}</span>` : k === "gmail" && ready() ? `<span class="num">${list.filter((a) => a.platform === "gmail").length}</span>` : k === "chatgpt" && ready() ? `<span class="num">${list.filter((a) => a.platform === "chatgpt").length}</span>` : ""}</a>`,
+                `<a href="#${k}" ${k === r ? 'aria-current="page"' : ""}>${icon(NAVI[k])}${v}${k === "tai-khoan" && ready() ? `<span class="num">${list.filter(isSocial).length}</span>` : k === "gmail" && ready() ? `<span class="num">${list.filter((a) => a.platform === "gmail").length}</span>` : k === "chatgpt" && ready() ? `<span class="num">${list.filter((a) => a.platform === "chatgpt").length}</span>` : k === "tiktok" && ready() ? `<span class="num">${list.filter(a=>a.platform==="tiktok").length}</span>` : ""}</a>`,
             )
             .join("");
           for (const id of ["#btnAdd", "#btnImport"])
@@ -935,6 +941,7 @@
             "tai-khoan": accounts,
             gmail: gmailView,
             chatgpt: chatgptView,
+            tiktok: accounts,
             "tao-ig": renderIgTool,
             "lich-su": history,
             "thung-rac": trashView,
@@ -1084,9 +1091,9 @@
           return all()
             .filter(
               (a) =>
-                isSocial(a) &&
+                inAccountScope(a) &&
                 (!fStatus || a.status === fStatus) &&
-                (!fPlatform || (a.platform || "facebook") === fPlatform) &&
+                (route()==="tiktok" || !fPlatform || (a.platform || "facebook") === fPlatform) &&
                 (!fStale || stale(a)) &&
                 (!k ||
                   norm(
@@ -1153,11 +1160,17 @@
           if ($("#fPlatform")) $("#fPlatform").value = fPlatform;
           tabs();
           table();
+          if(route()==='tiktok'){
+            $('#q').placeholder='Tìm UID / username TikTok, email, tên, ghi chú…';
+            for(const query of ['#fPlatform','[data-act="checkAllLive"]','#chkAutoBg','#bgCheckStatus']){
+              const el=v.querySelector(query);if(el){if(el.id==='chkAutoBg')el.closest('label').hidden=true;else el.hidden=true}
+            }
+          }
         }
         function tabs() {
           const el = $("#tabs");
           if (!el) return;
-          const l = all();
+          const l = all().filter(inAccountScope);
           el.innerHTML = [{ id: "", name: "Tất cả" }, ...settings.statuses]
             .map(
               (s) =>
@@ -1234,6 +1247,7 @@
   )}</select><button data-act="prev" ${page <= 1 ? "disabled" : ""} style="padding:7px 16px;font-size:13px;font-weight:600">◀ Trước</button><button data-act="next" ${page >= pages ? "disabled" : ""} style="padding:7px 16px;font-size:13px;font-weight:600">Sau ▶</button></span></div>`;
           if (el.querySelector(".tablewrap"))
             el.querySelector(".tablewrap").scrollLeft = sx;
+          if(route()==='tiktok')for(const el of $('#tbl').querySelectorAll('[data-act="checkOneLive"],[data-act="bCheckLive"],[data-act="openByCookie"],#bPlatform'))el.hidden=true;
           refreshTotpCells();
         }
         let totpTicker = null;
@@ -2385,6 +2399,7 @@
           if (!a) return { status: "unknown" };
           const checkGeneration = authGeneration;
           const plat = a.platform || "facebook";
+          if(plat==="tiktok")return {status:"unknown",reason:"TikTok chỉ hỗ trợ cập nhật trạng thái thủ công",plat};
           if (plat === "facebook") {
             try {
               const res = await fetch(
@@ -2750,7 +2765,7 @@
           const nowMs = Date.now();
           const queue = all().filter(
             (a) => {
-              if (a.platform === "gmail" || a.status === "dead") return false;
+              if (!isSocial(a) || a.status === "dead") return false;
               const isNewToday = a.born === currentToday;
               if (a.platform === "instagram") {
                 const ttl = isNewToday ? 4 * 60 * 1000 : 6 * 60 * 60 * 1000;
@@ -3800,7 +3815,7 @@
             return toast("Bạn không có quyền thêm tài khoản", "error");
           const old = uid ? get(uid) : null;
           if (uid && !old) return;
-          const a = old || { status: "new", platform: "facebook" },
+          const a = old || { status: "new", platform: route()==="tiktok"?"tiktok":"facebook" },
             d = $("#drawer"),
             before = old ? { ...secretsOf(old) } : {},
             baseSec = JSON.stringify(old?.sec || "");
@@ -3832,7 +3847,7 @@
             .sort((x, y) => x.used - y.used || x.email.localeCompare(y.email, "vi"));
           const unusedCount = mailPool.filter((m) => m.used === 0).length;
           d.innerHTML = `<form autocomplete="off"><h2>${old ? "Chỉnh sửa " + esc(a.uid) : "Thêm tài khoản"}</h2><div class="form">
-  <label class="full">Nền tảng<select id="e-platform"><option value="facebook" ${(a.platform || "facebook") === "facebook" ? "selected" : ""}>Facebook</option><option value="instagram" ${a.platform === "instagram" ? "selected" : ""}>Instagram</option></select></label>
+  <label class="full">Nền tảng<select id="e-platform"><option value="facebook" ${(a.platform || "facebook") === "facebook" ? "selected" : ""}>Facebook</option><option value="instagram" ${a.platform === "instagram" ? "selected" : ""}>Instagram</option><option value="tiktok" ${a.platform === "tiktok" ? "selected" : ""}>TikTok</option></select></label>
   ${inp("uid", old ? "readonly" : "required", "full")}${sec("pass")}${sec("twofa")}
   <div class="full" style="display:grid;gap:6px">
     <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
@@ -4030,6 +4045,9 @@
               'input:not(#eShow),select,textarea,#eSave,button[data-act="del"]',
             ))
               el.disabled = true;
+          if(a.platform==='tiktok'){
+            const uidInput=$('#e-uid');if(uidInput){uidInput.placeholder='UID hoặc username TikTok (không có @)';uidInput.closest('label').firstChild.textContent='UID / Username TikTok';}
+          }
           if (!d.open) d.showModal();
         }
 
@@ -4171,10 +4189,10 @@
                   bad++;
                   continue;
                 }
-                if (v.platform) {
+                if(route()==="tiktok"){v.platform="tiktok";} else if (v.platform) {
                   const pNorm = norm(v.platform);
                   v.platform =
-                    pNorm.includes("ig") || pNorm.includes("insta")
+                    pNorm.includes("tiktok") || pNorm === "tik tok" ? "tiktok" : pNorm.includes("ig") || pNorm.includes("insta")
                       ? "instagram"
                       : "facebook";
                 } else {
@@ -4203,6 +4221,7 @@
                     if (!v[k]) delete v[k];
                   }
                 const old = put.get(v.uid) || get(v.uid);
+                if(old && route()==="tiktok" && old.platform!=="tiktok"){bad++;continue;}
                 if (old && !update) {
                   skip++;
                   continue;
@@ -4292,7 +4311,7 @@
                 )
                 .join(
                   "",
-                )}</tbody></table></div><label style="margin-top:12px">Nền tảng mặc định (nếu không có cột Nền tảng)<select id="defPlat"><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select></label><label style="margin-top:10px">Khi UID đã tồn tại<select id="dup"><option value="skip">Bỏ qua</option><option value="update">Cập nhật các ô có dữ liệu</option></select></label>`;
+                )}</tbody></table></div><label style="margin-top:12px">Nền tảng mặc định (nếu không có cột Nền tảng)<select id="defPlat"><option value="tiktok" ${route()==="tiktok"?"selected":""}>TikTok</option><option value="facebook" ${route()!=="tiktok"?"selected":""}>Facebook</option><option value="instagram">Instagram</option></select></label><label style="margin-top:10px">Khi UID đã tồn tại<select id="dup"><option value="skip">Bỏ qua</option><option value="update">Cập nhật các ô có dữ liệu</option></select></label>`;
             $("#hasHead").onchange = preview;
           };
           $("#paste").oninput = (e) => {
@@ -4388,7 +4407,7 @@
         function exportDialog(onlySel) {
           const picked = onlySel
             ? [...sel]
-            : (route() === "tai-khoan" ? filtered() : all()).map((a) => a.uid);
+            : (["tai-khoan","tiktok"].includes(route()) ? filtered() : all()).map((a) => a.uid);
           dialog(
             `<h2>Xuất ${picked.length} tài khoản</h2><label>Định dạng<select id="xf"><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="txt">TXT (uid|pass|2fa|gmail|…)</option></select></label><label style="display:flex;gap:8px;margin-top:12px"><input type="checkbox" id="xs">Kèm mật khẩu, 2FA, pass Gmail</label><p class="muted">File xuất ra không được mã hoá. Ai có file đều đọc được.</p>`,
             () => {
@@ -4402,7 +4421,7 @@
                 const keys = FIELDS.map((x) => x[0]).filter(
                     (k) => withS || !SECRETS.includes(k),
                   ),
-                  name = `tai-khoan-${fPlatform || "mxh"}-${today()}.${f}`;
+                  name = `tai-khoan-${route()==="tiktok"?"tiktok":fPlatform || "mxh"}-${today()}.${f}`;
                 if (f === "txt") {
                   const cut = ORDER.filter((k) => keys.includes(k)),
                     m = matrix(list, cut, secrets);
@@ -4446,7 +4465,7 @@
           else location.hash = h;
         };
         const resetF = () => {
-          q = fStatus = fGroup = fTag = fPlatform = "";
+          q = fStatus = fPlatform = "";
           fStale = false;
           page = 1;
         };
@@ -5337,6 +5356,7 @@
             ) + "px";
         });
         addEventListener("hashchange", () => {
+          sel.clear();resetF();
           $("#view").innerHTML = "";
           render();
         });
