@@ -776,6 +776,31 @@ details .menu {
   white-space: nowrap;
 }
 .accounts-filters > details .menu { min-width: 190px; }
+/* Outlook switches from a wide table to touch-friendly account cards. */
+@media (max-width: 760px) {
+  [data-outlook-mail], [data-outlook-mail] .panel { min-width: 0; max-width: 100%; }
+  [data-outlook-mail] > .panel { padding: 12px; }
+  [data-outlook-mail] .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  [data-outlook-mail] .tools > input { grid-column: 1 / -1; width: 100%; }
+  [data-outlook-mail] .tools > button { min-width: 0; white-space: normal; min-height: 44px; }
+  [data-outlook-mail] .tablewrap { border: 0; background: none; overflow: visible; }
+  [data-outlook-mail] .tablewrap table,
+  [data-outlook-mail] .tablewrap tbody { display: block; width: 100%; min-width: 0; }
+  [data-outlook-mail] .tablewrap thead { display: none; }
+  [data-outlook-mail] .tablewrap tbody tr { display: block; margin-bottom: 12px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+  [data-outlook-mail] .tablewrap tbody td { display: block; width: 100%; min-width: 0 !important; max-width: 100%; padding: 8px 0; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+  [data-outlook-mail] .tablewrap tbody td::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 11px; color: var(--mute); }
+  [data-outlook-mail] .tablewrap tbody td:last-child { border: 0; }
+  [data-outlook-mail] .tablewrap tbody td button { min-height: 44px; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+  [data-outlook-mail] td[data-label="Thao tác"] > div { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
+  [data-outlook-mail] td[data-label="Thao tác"] button { width: 100%; }
+  dialog.outlook-dialog { box-sizing: border-box; width: calc(100% - 24px); max-width: 560px; padding: 16px; margin: auto; }
+  dialog.outlook-dialog h2, dialog.outlook-dialog p { overflow-wrap: anywhere; }
+  dialog.outlook-dialog form > label { min-width: 0; }
+  dialog.outlook-dialog input:not([type="checkbox"]), dialog.outlook-dialog textarea { width: 100%; box-sizing: border-box; font-size: 16px; }
+  dialog.outlook-dialog button { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  dialog.outlook-dialog pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 .accounts-filters .menu input[type="checkbox"] { flex: 0 0 16px; width: 16px; }
 @keyframes dlgPop {
   from {

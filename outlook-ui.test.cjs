@@ -27,6 +27,22 @@ test('Outlook tab imports 5 fields, masks tokens, reads mail, edits and uses tra
  const row=await page.evaluate(()=>outlookTest.all()[0]);assert.equal(row.platform,'outlook');assert.equal(row.sec.refreshToken,'qa-refresh-token');assert.equal(row.sec.clientId,client);assert.equal(row.recoveryEmail,'backup@example.com');
  const table=await page.locator('[data-outlook-mail]').innerText();assert(!table.includes('qa-password'));assert(!table.includes('qa-refresh-token'));assert(!table.includes(client));
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ for(const width of [320,390,430]){
+  await page.setViewportSize({width,height:844});
+  assert.equal(await page.locator('[data-outlook-mail] thead').isVisible(),false);
+  assert(await page.locator('[data-outlook-mail]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const buttons=await page.locator('[data-om="read"],[data-om="copyMenu"],[data-om="edit"],[data-om="delete"]').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,right:r.right}}));
+  for(const button of buttons){assert(button.height>=44);assert(button.right<=width);assert(button.width>=44)}
+  await page.locator('[data-om="copyMenu"]').click();
+  assert(await page.locator('.outlook-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.locator('[data-om-choice="full"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
+  await page.locator('[data-om="edit"]').click();
+  assert(await page.locator('.outlook-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+  assert.equal(await page.locator('[data-om-field="email"]').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+  await page.locator('[data-om-cancel]').click();
+ }
+ await page.setViewportSize({width:1280,height:900});
+ await page.mouse.move(1200,100);
  assert.equal(await page.locator('[data-outlook-mail] th').count(),4);
  assert(!await page.locator('[data-outlook-mail] thead').innerText().then(s=>s.includes('Trạng thái')||s.includes('Lần đọc gần nhất')));
  await page.locator('[data-om="copy"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com');
