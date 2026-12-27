@@ -18,7 +18,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=4" />
+    <link rel="stylesheet" href="./styles.css?v=5" />
     <link rel="stylesheet" href="./ig-tool-ui.css?v=1" />
   </head>
   <body>
@@ -3953,18 +3953,19 @@
           const allRecords = all();
           const usedEmailCount = {};
           for (const rec of allRecords) {
-            if (rec.platform === "gmail") continue;
+            if (rec.platform === "gmail" || rec.platform === "outlook" || rec.uid===old?.uid) continue;
             const em = String(rec.email || "").trim().toLowerCase();
             if (em) usedEmailCount[em] = (usedEmailCount[em] || 0) + 1;
           }
           const mailPool = allRecords
-            .filter((m) => m.platform === "gmail" && m.email)
+            .filter((m) => ["gmail","outlook"].includes(m.platform) && m.email)
             .map((m) => {
               const email = String(m.email).trim();
               const pass = secretsOf(m).pass || m.pass || "";
               const used = usedEmailCount[email.toLowerCase()] || 0;
               const isEdu = isEduMailRecord(m);
-              return { email, pass, used, isEdu };
+              const type=isOutlookRecord(m)?'outlook':isEdu?'edu':/@(?:gmail|googlemail)\.com$/i.test(email)?'gmail':'cloud';
+              return { email, pass, used, isEdu, type };
             })
             .sort((x, y) => x.used - y.used || x.email.localeCompare(y.email, "vi"));
           const unusedCount = mailPool.filter((m) => m.used === 0).length;
@@ -3977,7 +3978,8 @@
         <label style="margin:0">Tìm nhanh từ Kho Mail (${mailPool.length})
           <input id="ePickMailSearch" placeholder="Gõ tên mail hoặc @tên-miền để lọc..." autocomplete="off" spellcheck="false">
         </label>
-        <div id="ePickMailList" hidden style="position:absolute;left:0;right:0;top:100%;margin-top:4px;max-height:220px;overflow-y:auto;background:var(--raise);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,0.5);z-index:20"></div>
+        <label style="margin-top:6px">Loại mail<select id="ePickMailType"><option value="">Tất cả loại mail</option><option value="gmail">Gmail</option><option value="outlook">Outlook / Hotmail</option><option value="edu">Mail EDU</option><option value="cloud">Mail Cloud / Khác</option></select></label>
+        <div id="ePickMailList" hidden style="margin-top:6px;max-height:260px;overflow-y:auto;background:var(--raise);border:1px solid var(--line);border-radius:8px"></div>
       </div>
       <button type="button" class="mini" id="ePickUnusedMail" style="height:36px;white-space:nowrap;border-color:#2fbf71;color:#2fbf71" title="Tự động chọn 1 mail chưa gắn vào tài khoản nào">⚡ Lấy mail trống (${unusedCount})</button>
       <button type="button" class="mini" id="ePasteMailPass" style="height:36px;white-space:nowrap" title="Đọc Clipboard dạng email|pass và điền vào 2 ô bên dưới">📋 Dán Mail|Pass</button>
@@ -4004,7 +4006,7 @@
             const m = text.match(/^([^\s|:\t]+@[^\s|:\t]+)\s*[|:\t]\s*(.+)$/);
             if (!m) return false;
             $("#e-email").value = m[1].trim();
-            $("#e-mailpass").value = m[2].trim();
+            $("#e-mailpass").value = m[2].split('|')[0].trim();
             toast("Đã tự động tách & điền Gmail + Pass!", "success");
             return true;
           };
@@ -4019,63 +4021,39 @@
             if (pickListEl) pickListEl.hidden = true;
             toast(`Đã điền ${picked.email}`, "success");
           };
-          const renderMailSuggestions = (q = "") => {
-            if (!pickListEl) return;
-            const needle = q.trim().toLowerCase();
-            const filtered = needle
-              ? mailPool.filter((m) => m.email.toLowerCase().includes(needle))
-              : mailPool;
-            const eduHits = filtered.filter((m) => m.isEdu).slice(0, 20);
-            const gmailHits = filtered.filter((m) => !m.isEdu).slice(0, 20);
-            if (!eduHits.length && !gmailHits.length) {
-              pickListEl.innerHTML = `<div style="padding:10px 12px;font-size:12px;color:var(--mute)">Không tìm thấy mail khớp "${esc(q)}"</div>`;
-            } else {
-              const renderGroup = (title, color, items) => {
-                if (!items.length) return "";
-                return `<div style="padding:5px 12px;font-size:11px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:${color};background:rgba(255,255,255,0.03);border-bottom:1px solid var(--line);position:sticky;top:0">${title} (${items.length})</div>` +
-                  items
-                    .map(
-                      (m) =>
-                        `<button type="button" data-mail-pick="${esc(m.email)}" style="width:100%;text-align:left;padding:8px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--fg);display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;font-size:12.5px">
-                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.isEdu ? '<span style="color:#2fbf71">[Edu]</span> ' : '<span style="color:var(--accent)">[Gmail]</span> '}${esc(m.email)}</span>
-                          <span style="font-size:11px;flex-shrink:0;color:${m.used ? "var(--mute)" : "#2fbf71"}">${m.used ? `đã dùng ${m.used}` : "chưa dùng"}</span>
-                        </button>`,
-                    )
-                    .join("");
-              };
-              pickListEl.innerHTML =
-                renderGroup("🎓 Mail Edu", "#2fbf71", eduHits) +
-                renderGroup("📧 Gmail / Mail khác", "var(--accent)", gmailHits);
-              pickListEl.querySelectorAll("[data-mail-pick]").forEach((btn) => {
-                btn.onmousedown = (ev) => {
-                  ev.preventDefault();
-                  const picked = mailPool.find(
-                    (m) => m.email === btn.dataset.mailPick,
-                  );
-                  fillPickedMail(picked);
-                };
-              });
+          const mailTypes=[['gmail','Gmail'],['outlook','Outlook / Hotmail'],['edu','Mail EDU'],['cloud','Mail Cloud / Khác']];
+          const pickTypeEl=$('#ePickMailType');
+          let mailPickerOpen=false;
+          const matchesMail=m=>(!pickTypeEl.value||m.type===pickTypeEl.value)&&m.email.toLowerCase().includes(pickSearchEl.value.trim().toLowerCase());
+          const renderMailSuggestions = () => {
+            if(!pickListEl)return;
+            const hits=mailPool.filter(matchesMail);
+            const unused=hits.filter(m=>!m.used).length;
+            pickUnusedBtn.textContent='⚡ Lấy mail trống ('+unused+')';
+            pickUnusedBtn.disabled=!canWrite()||!unused;
+            pickListEl.innerHTML=mailTypes.map(([type,label])=>{
+              const items=hits.filter(m=>m.type===type);if(!items.length)return '';
+              return '<div class="mail-picker-group">'+esc(label)+' ('+items.length+')</div>'+items.map(m=>'<button type="button" data-mail-pick="'+esc(m.email)+'" class="mail-picker-option"><span>'+esc(m.email)+'</span><small style="color:'+(m.used?'var(--mute)':'#2fbf71')+'">'+(m.used?'đã dùng '+m.used:'chưa dùng')+'</small></button>').join('');
+            }).join('')||'<p class="muted" style="padding:10px">Không có mail phù hợp với loại và từ khoá đã chọn.</p>';
+            pickListEl.hidden=!mailPickerOpen;
+            for(const button of pickListEl.querySelectorAll('[data-mail-pick]')){
+              button.onmousedown=e=>e.preventDefault();
+              button.onclick=()=>{const picked=hits.find(m=>m.email===button.dataset.mailPick);fillPickedMail(picked);mailPickerOpen=false;};
             }
-            pickListEl.hidden = false;
           };
-          if (pickSearchEl) {
-            pickSearchEl.onfocus = () =>
-              renderMailSuggestions(pickSearchEl.value);
-            pickSearchEl.oninput = () =>
-              renderMailSuggestions(pickSearchEl.value);
-            pickSearchEl.onblur = () =>
-              setTimeout(() => {
-                if (pickListEl) pickListEl.hidden = true;
-              }, 120);
-          }
-          if (pickUnusedBtn) {
-            pickUnusedBtn.onclick = () => {
-              const unused = mailPool.find((m) => m.used === 0);
-              if (!unused)
-                return toast("Tất cả mail trong kho đều đã được dùng!", "warn");
-              fillPickedMail(unused);
-            };
-          }
+          pickSearchEl.onfocus=()=>{mailPickerOpen=true;renderMailSuggestions()};
+          pickSearchEl.oninput=()=>{mailPickerOpen=true;renderMailSuggestions()};
+          pickSearchEl.onkeydown=e=>{
+            if(e.key==='Escape'){mailPickerOpen=false;pickListEl.hidden=true}
+            if(e.key==='ArrowDown'){e.preventDefault();mailPickerOpen=true;renderMailSuggestions();pickListEl.querySelector('button')?.focus()}
+          };
+          pickTypeEl.onchange=()=>{if(mailPool.some(m=>m.email===pickSearchEl.value))pickSearchEl.value='';mailPickerOpen=true;renderMailSuggestions()};
+          pickUnusedBtn.onclick=()=>{
+            const picked=mailPool.find(m=>!m.used&&matchesMail(m));
+            if(!picked)return toast('Không còn mail trống phù hợp loại và từ khoá đã chọn.','warn');
+            fillPickedMail(picked);mailPickerOpen=false;
+          };
+          renderMailSuggestions();
           const pasteMailBtn = $("#ePasteMailPass");
           if (pasteMailBtn) {
             pasteMailBtn.onclick = async () => {

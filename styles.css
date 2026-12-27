@@ -776,6 +776,11 @@ details .menu {
   white-space: nowrap;
 }
 .accounts-filters > details .menu { min-width: 190px; }
+.mail-picker-group { padding: 7px 10px; font-size: 11px; font-weight: 700; color: var(--accent); background: var(--panel); }
+.mail-picker-option { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; background: transparent; }
+.mail-picker-option > span { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.mail-picker-option > small { flex-shrink: 0; font-size: 11px; }
+#ePickMailType { width: 100%; }
 /* Outlook switches from a wide table to touch-friendly account cards. */
 @media (max-width: 760px) {
   [data-outlook-mail], [data-outlook-mail] .panel { min-width: 0; max-width: 100%; }
