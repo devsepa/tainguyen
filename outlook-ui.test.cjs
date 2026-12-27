@@ -27,8 +27,12 @@ test('Outlook tab imports 5 fields, masks tokens, reads mail, edits and uses tra
  const row=await page.evaluate(()=>outlookTest.all()[0]);assert.equal(row.platform,'outlook');assert.equal(row.sec.refreshToken,'qa-refresh-token');assert.equal(row.sec.clientId,client);assert.equal(row.recoveryEmail,'backup@example.com');
  const table=await page.locator('[data-outlook-mail]').innerText();assert(!table.includes('qa-password'));assert(!table.includes('qa-refresh-token'));assert(!table.includes(client));
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- await page.locator('[data-om="copyFull"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
- await page.locator('[data-om="copyPass"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password');
+ assert.equal(await page.locator('[data-outlook-mail] th').count(),4);
+ assert(!await page.locator('[data-outlook-mail] thead').innerText().then(s=>s.includes('Trạng thái')||s.includes('Lần đọc gần nhất')));
+ await page.locator('[data-om="copy"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com');
+ await page.locator('[data-om="copyRecovery"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'backup@example.com');
+ await page.locator('[data-om="copyMenu"]').click();await page.locator('[data-om-choice="full"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
+ await page.locator('[data-om="copyMenu"]').click();await page.locator('[data-om-choice="pass"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password');
  await page.locator('[data-om="copyAll"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
  await page.evaluate(()=>outlookTest.ownersTest(true));assert.equal(await page.locator('[data-om="owner"]').count(),2);assert.match(await page.locator('[data-outlook-mail]').innerText(),/Trùng mail · 2 TikTok/);assert(!await page.locator('[data-outlook-mail]').innerText().then(s=>s.includes('tt_unrelated')));
  await page.locator('[data-om="owner"]').first().click();await page.waitForSelector('#drawer[open]');assert.equal(await page.locator('#e-uid').inputValue(),'tt_owner_one');await page.locator('[data-act="closeDrawer"]').click();await page.evaluate(()=>outlookTest.ownersTest(false));
