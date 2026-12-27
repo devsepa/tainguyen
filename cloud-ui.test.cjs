@@ -59,7 +59,7 @@ test('late IG lookup is discarded after signout',async()=>{
 });
 
 test('missing config fails closed instead of exposing local resources',async()=>{
- const h=harness();await h.t.boot();assert.equal(h.t.status().mode,'denied');assert.equal(h.t.status().count,0);assert.equal(h.reads(),3);assert(h.node('#btnAdd').disabled);
+ const h=harness(),preferenceReads=h.reads();await h.t.boot();assert.equal(h.t.status().mode,'denied');assert.equal(h.t.status().count,0);assert.equal(h.reads(),preferenceReads);assert(h.node('#btnAdd').disabled);
 });
 test('signed-out visitor sees login and no resources or signup form',async()=>{
  const h=harness();await h.t.loadSession(null);assert.equal(h.t.status().mode,'login');assert.match(h.node('#view').innerHTML,/loginForm/);assert(!h.node('#view').innerHTML.includes('signUp'));assert(h.node('#btnImport').disabled);

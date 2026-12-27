@@ -775,6 +775,8 @@ details .menu {
   gap: 7px;
   white-space: nowrap;
 }
+.accounts-filters > details .menu { min-width: 190px; }
+.accounts-filters .menu input[type="checkbox"] { flex: 0 0 16px; width: 16px; }
 @keyframes dlgPop {
   from {
     opacity: 0;

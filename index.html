@@ -18,7 +18,7 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
     />
-    <link rel="stylesheet" href="./styles.css?v=2" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
     <link rel="stylesheet" href="./ig-tool-ui.css?v=1" />
   </head>
   <body>
@@ -134,6 +134,10 @@
           "status",
         ];
         const LABEL = Object.fromEntries(FIELDS);
+        LABEL.followers = "Follow";
+        function accountFields(){
+          return route()==='tiktok' ? [...FIELDS.slice(0,2),['followers','Follow'],...FIELDS.slice(2)] : FIELDS;
+        }
         const $ = (s) => document.querySelector(s);
         const PATHS = {
           grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -351,6 +355,8 @@
           if (uIdx >= 0) cols.splice(uIdx + 1, 0, "name");
           else cols.unshift("name");
         }
+        let showTikTokFollowers = store.get('tiktokFollowColumn',true), followersBusy = false, followersProgress = '';
+        const followersErrors = new Map();
         let qGmail = "",
           sortGmail = { k: "updated", d: -1 },
           pageGmail = 1,
@@ -512,6 +518,60 @@
           if(!response.ok)throw Object.assign(Error('Không đọc được hộp thư'),{code:result.code});
           if(canWrite()&&get(uid)===original){await commit([{...original,mailReadStatus:'Đã đọc',mailReadAt:Date.now()}]);}
           return result;
+        }
+        const followerErrorMessage = code => ({
+          unauthorized:'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.',
+          forbidden:'Bạn không có quyền cập nhật Follow.',
+          not_found:'Tài khoản TikTok không còn trong kho.',
+          username_required:'Cần lưu username TikTok ở cột UID (không phải ID số hoặc đường dẫn).',
+          profile_unavailable:'Không đọc được đúng hồ sơ TikTok. Kiểm tra lại username.',
+          exact_count_unavailable:'TikTok chưa trả số follower chính xác. Đã giữ số cũ.',
+          rate_limited:'TikTok giới hạn lượt kiểm tra. Thử lại sau.',
+          database_unavailable:'Không kết nối được kho dữ liệu.',
+        }[code] || 'TikTok chưa trả dữ liệu hoặc đang chặn truy cập. Thử lại sau; số cũ được giữ nguyên.');
+        function followerButtons(){
+          for(const button of document.querySelectorAll?.('[data-act="refreshFollowers"],[data-act="refreshAllFollowers"]')||[]){
+            button.disabled=followersBusy||!canWrite();
+            if(button.dataset.act==='refreshAllFollowers')button.textContent=followersBusy?followersProgress:'↻ Refresh Follow';
+          }
+        }
+        async function refreshTikTokFollowers(uid){
+          if(followersBusy)return;
+          if(!canWrite())return toast('Bạn không có quyền cập nhật hoặc hệ thống đang lưu.','error');
+          const rows=uid?[get(uid)]:filtered().filter(a=>!sel.size||sel.has(a.uid));
+          const targets=rows.filter(a=>a?.platform==='tiktok');
+          if(!targets.length)return toast('Không có tài khoản TikTok để cập nhật.','warn');
+          const generation=authGeneration,results=[];let failed=0,skipped=0;
+          followersBusy=true;followersProgress='Đang cập nhật…';followerButtons();
+          toast('Đang lấy Follow cho '+targets.length+' tài khoản…','info');
+          try{
+            const {data,error}=await authClient.auth.getSession();
+            if(error||!data.session)throw Error('Phiên đăng nhập hết hạn. Hãy đăng nhập lại.');
+            for(const [index,original] of targets.entries()){
+              if(generation!==authGeneration)return;
+              followersProgress='Đang cập nhật '+(index+1)+'/'+targets.length+'…';followerButtons();
+              try{
+                const response=await fetch(MXH_SUPABASE.url+'/functions/v1/tiktok-followers',{method:'POST',headers:{'Content-Type':'application/json',apikey:MXH_SUPABASE.key,Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({uid:original.uid}),signal:AbortSignal.timeout(40000)});
+                const result=await response.json().catch(()=>({}));
+                if(!response.ok)throw Error(followerErrorMessage(result.code));
+                if(!Number.isSafeInteger(result.followers)||result.followers<0||!Number.isFinite(Date.parse(result.checkedAt)))throw Error('API trả dữ liệu Follow không hợp lệ. Đã giữ số cũ.');
+                results.push({original,result});followersErrors.delete(original.uid);
+              }catch(error){failed++;followersErrors.set(original.uid,error.message||'Không kết nối được API. Đã giữ số cũ.');}
+            }
+            if(generation!==authGeneration)return;
+            const updates=[];
+            for(const {original,result} of results){
+              if(get(original.uid)!==original){skipped++;continue;}
+              const row=revise(original,{followers:result.followers,followersCheckedAt:result.checkedAt,followersSource:result.source},null,'Cập nhật Follow: '+result.followers.toLocaleString('vi-VN'));
+              if(row)updates.push(row);
+            }
+            const saved=updates.length?await commit(updates):false;
+            if(generation!==authGeneration)return;
+            if(updates.length&&!saved)return;
+            if(failed&&targets.length===1)toast(followersErrors.get(targets[0].uid),'error');
+            else toast('Đã lưu Follow: '+(saved?updates.length:0)+'/'+targets.length+(failed?' · Lỗi: '+failed:'')+(skipped?' · Bỏ qua '+skipped+' tài khoản vừa thay đổi':''),failed||skipped?'warn':'success');
+          }catch(error){if(generation===authGeneration)toast(error.message||'Không cập nhật được Follow.','error');}
+          finally{followersBusy=false;followersProgress='';if(generation===authGeneration){if(route()==='tiktok')table();followerButtons();}}
         }
         function parseGmailText(text) {
           const lines = text
@@ -1145,7 +1205,9 @@
             )
             .sort((a, b) => {
               const val = (x) =>
-                sort.k === "status"
+                sort.k === "followers"
+                  ? (Number.isSafeInteger(x.followers)?x.followers:-1)
+                  : sort.k === "status"
                   ? st(x.status).name
                   : sort.k === "platform"
                     ? platOf(x).name
@@ -1183,7 +1245,8 @@
       <span style="color:#2fbf71;font-weight:600">Tự quét</span>
     </label>
     <span id="bgCheckStatus" style="display:none;align-items:center;gap:5px;font-size:12px;background:rgba(47,191,113,0.12);border:1px solid rgba(47,191,113,0.3);border-radius:6px;padding:3px 8px;color:#2fbf71"></span>
-    <details><summary>Cột</summary><div class="menu">${FIELDS.map(([k, t]) => `<label style="display:flex;gap:8px"><input type="checkbox" id="col-${k}" data-col="${k}" ${cols.includes(k) ? "checked" : ""} ${k === "uid" ? "disabled" : ""}>${t}</label>`).join("")}</div></details></div><div id="tbl" class="view"></div>`;
+    ${route()==='tiktok'?'<button class="mini" data-act="refreshAllFollowers" title="Cập nhật các tài khoản đã chọn; nếu chưa chọn thì cập nhật danh sách đang lọc">↻ Refresh Follow</button>':''}
+    <details><summary>Cột</summary><div class="menu">${accountFields().map(([k, t]) => `<label style="display:flex;gap:8px"><input type="checkbox" id="col-${k}" data-col="${k}" ${(k==='followers'?showTikTokFollowers:cols.includes(k)) ? "checked" : ""} ${k === "uid" ? "disabled" : ""}>${t}</label>`).join("")}</div></details></div><div id="tbl" class="view"></div>`;
             $("#q").value = q;
           }
           $("#fStatus").innerHTML = opts(
@@ -1215,6 +1278,12 @@
         }
         function cell(a, k) {
           const u = esc(a.uid);
+          if(k==='followers'){
+            const value=Number.isSafeInteger(a.followers)&&a.followers>=0?a.followers.toLocaleString('vi-VN'):'—';
+            const checked=a.followersCheckedAt?fmtTime(a.followersCheckedAt):'Chưa cập nhật';
+            const error=followersErrors.get(a.uid);
+            return `<span style="display:inline-flex;align-items:center;gap:7px"><b class="mono">${value}</b><button class="ico" data-act="refreshFollowers" data-v="${u}" title="Cập nhật Follow của tài khoản này" ${followersBusy||!canWrite()?'disabled':''}>${icon('refresh')}</button></span><small class="muted" style="display:block" title="Lần lấy dữ liệu thành công gần nhất">${esc(checked)}</small>${error?`<small class="err" style="display:block;max-width:240px" role="status">${esc(error)}</small>`:''}`;
+          }
           if (k === "platform") return pillPlat(a.platform);
           if (k === "uid") {
             const pl = platOf(a);
@@ -1258,8 +1327,8 @@
             pages = Math.max(1, Math.ceil(rows.length / per));
           page = Math.min(page, pages);
           const shown = rows.slice((page - 1) * per, page * per),
-            show = FIELDS.map((f) => f[0]).filter(
-              (k) => cols.includes(k) || k === "uid",
+            show = accountFields().map((f) => f[0]).filter(
+              (k) => k==='followers'?showTikTokFollowers:cols.includes(k) || k === "uid",
             );
           el.innerHTML = `${
             sel.size
@@ -1284,6 +1353,7 @@
             el.querySelector(".tablewrap").scrollLeft = sx;
           if(route()==='tiktok')for(const el of $('#tbl').querySelectorAll('[data-act="checkOneLive"],[data-act="bCheckLive"],[data-act="openByCookie"],#bPlatform'))el.hidden=true;
           refreshTotpCells();
+          followerButtons();
         }
         let totpTicker = null;
         async function refreshTotpCells() {
@@ -4528,6 +4598,8 @@
           if (await commit(put)) toast(msg);
         };
         const acts = {
+          refreshFollowers: uid => refreshTikTokFollowers(uid),
+          refreshAllFollowers: () => refreshTikTokFollowers(),
           add: () => openAccount(),
           import: importDialog,
           export: () => exportDialog(),
@@ -5349,6 +5421,9 @@
             t.checked ? sel.add(t.dataset.sel) : sel.delete(t.dataset.sel);
             table();
           } else if (t.dataset.col) {
+            if(t.dataset.col==='followers'){
+              showTikTokFollowers=t.checked;store.set('tiktokFollowColumn',showTikTokFollowers);table();return;
+            }
             cols = t.checked
               ? [...cols, t.dataset.col]
               : cols.filter((c) => c !== t.dataset.col);
