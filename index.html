@@ -73,6 +73,8 @@
     <script src="./supabase-store.js"></script>
     <script src="./ig-tool-ui.js?v=1"></script>
     <script src="./domain-mail.js?v=1"></script>
+    <script src="./outlook-format.js?v=1"></script>
+    <script src="./outlook-mail.js?v=1"></script>
     <script>
       (() => {
         "use strict";
@@ -85,7 +87,7 @@
         const VIEWS = {
           "tong-quan": "Tổng quan",
           "tai-khoan": "Tài khoản MXH",
-          gmail: "Kho Gmail",
+          gmail: "Kho Mail",
           chatgpt: "Kho ChatGPT",
           tiktok: "Kho TikTok",
           "tao-ig": "Tạo IG / FB",
@@ -192,7 +194,7 @@
         const plat = (p) => PLATFORMS[p] || PLATFORMS.facebook;
         const platOf = (a) => PLATFORMS[a?.platform] || PLATFORMS.facebook;
         const isSocial = (a) =>
-          a?.platform !== "gmail" && a?.platform !== "chatgpt" && a?.platform !== "tiktok";
+          a?.platform !== "gmail" && a?.platform !== "outlook" && a?.platform !== "chatgpt" && a?.platform !== "tiktok";
         const inAccountScope=a=>route()==="tiktok"?a?.platform==="tiktok":isSocial(a);
         const pillPlat = (p) => {
           const pl = plat(p);
@@ -484,6 +486,33 @@
           if (!toUpdate.length || !canWrite()) return false;
           return commit(toUpdate);
         }
+        async function saveOutlookRows(items,old){
+          if(!canWrite())return false;
+          const updates=[];
+          for(const item of items){
+            const match=all().find(a=>isOutlookRecord(a)&&norm(a.email)===norm(item.email));
+            if(old&&match&&match.uid!==old.uid)throw Error('Email đã có trong kho Outlook');
+            const previous=old||match||{};
+            const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(item.email.toLowerCase()));
+            const uid=previous.uid||'om_'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('').slice(0,48);
+            if(!previous.uid&&get(uid))throw Error('Mã tài khoản đã tồn tại');
+            const row={...previous,uid,platform:'outlook',email:item.email,recoveryEmail:item.recoveryEmail,status:previous.status||'new',added:previous.added||Date.now(),updated:Date.now(),sec:{pass:item.pass,refreshToken:item.refreshToken,clientId:item.clientId},mailReadStatus:'Chưa đọc',mailReadAt:null};
+            delete row.pass;delete row.refreshToken;delete row.clientId;
+            row.hist=[{t:Date.now(),m:previous.uid?'Cập nhật Outlook':'Thêm Outlook'},...(previous.hist||[])].slice(0,8);
+            updates.push(row);
+          }
+          return commit(updates);
+        }
+        async function readOutlookMailbox(uid){
+          const generation=authGeneration,original=get(uid),{data,error}=await authClient.auth.getSession();
+          if(error||!data.session)throw Error('Phiên đăng nhập hết hạn');
+          const response=await fetch(MXH_SUPABASE.url+'/functions/v1/read-hotmail',{method:'POST',headers:{'Content-Type':'application/json',apikey:MXH_SUPABASE.key,Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({uid}),signal:AbortSignal.timeout(60000)});
+          const result=await response.json().catch(()=>({}));
+          if(generation!==authGeneration)throw Error('Phiên đăng nhập đã thay đổi');
+          if(!response.ok)throw Object.assign(Error('Không đọc được hộp thư'),{code:result.code});
+          if(canWrite()&&get(uid)===original){await commit([{...original,mailReadStatus:'Đã đọc',mailReadAt:Date.now()}]);}
+          return result;
+        }
         function parseGmailText(text) {
           const lines = text
               .split(/\r?\n/)
@@ -503,8 +532,13 @@
             const email = parts[0]?.trim();
             if (!email || !email.includes("@")) continue;
             const pass = parts[1]?.trim() || "";
-            const note = parts.slice(2).join("|").trim();
-            items.push({ email, pass, note });
+            const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+            const third=parts[2]?.trim()||'',fourth=parts[3]?.trim()||'';
+            if(parts.length>=4&&(uuid.test(third)||uuid.test(fourth))){
+              const clientId=uuid.test(third)?third:fourth,refreshToken=uuid.test(third)?fourth:third;
+              const tail=parts.slice(4).join('|').trim(),recoveryEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tail)?tail:'';
+              items.push({email,pass,clientId,refreshToken,recoveryEmail,note:recoveryEmail?'':tail});
+            }else{const note=parts.slice(2).join('|').trim();items.push({email,pass,note});}
           }
           return items;
         }
@@ -850,10 +884,11 @@
         /* ---------- hiển thị ---------- */
         const route = () =>
           VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "tong-quan";
-        let domainMailHandle = null;
+        let domainMailHandle = null, outlookHandle = null;
         function render() {
           const r = route(),
             list = all();
+          if(outlookHandle&&(r!=="gmail"||mailSubTab!=="outlook"||!ready())){outlookHandle.destroy();outlookHandle=null;}
           if (domainMailHandle && (r !== "gmail" || mailSubTab !== "domain" || !ready())) {
             domainMailHandle.destroy();
             domainMailHandle = null;
@@ -879,7 +914,7 @@
             .filter(([k]) => k !== "tao-ig" || location.port === "4312")
             .map(
               ([k, v]) =>
-                `<a href="#${k}" ${k === r ? 'aria-current="page"' : ""}>${icon(NAVI[k])}${v}${k === "tai-khoan" && ready() ? `<span class="num">${list.filter(isSocial).length}</span>` : k === "gmail" && ready() ? `<span class="num">${list.filter((a) => a.platform === "gmail").length}</span>` : k === "chatgpt" && ready() ? `<span class="num">${list.filter((a) => a.platform === "chatgpt").length}</span>` : k === "tiktok" && ready() ? `<span class="num">${list.filter(a=>a.platform==="tiktok").length}</span>` : ""}</a>`,
+                `<a href="#${k}" ${k === r ? 'aria-current="page"' : ""}>${icon(NAVI[k])}${v}${k === "tai-khoan" && ready() ? `<span class="num">${list.filter(isSocial).length}</span>` : k === "gmail" && ready() ? `<span class="num">${list.filter((a) => a.platform === "gmail"||a.platform === "outlook").length}</span>` : k === "chatgpt" && ready() ? `<span class="num">${list.filter((a) => a.platform === "chatgpt").length}</span>` : k === "tiktok" && ready() ? `<span class="num">${list.filter(a=>a.platform==="tiktok").length}</span>` : ""}</a>`,
             )
             .join("");
           for (const id of ["#btnAdd", "#btnImport"])
@@ -1053,7 +1088,7 @@
             .slice(0, 6);
           const who = (a, sub) =>
             `<span class="who"><span class="dot" style="--c:${esc(st(a.status).color)}" title="${esc(st(a.status).name)}"></span><span><button class="link mono" data-act="open" data-v="${esc(a.uid)}">${esc(a.uid)}</button><small>${esc(sub)}</small></span></span>`;
-          v.innerHTML = `<div class="stats">${card("filter", "", "Tổng tài nguyên", n, `${fbCount} FB · ${igCount} IG · ${gmCount} Mail · ${gptCount} GPT`, "users", "#5b8cff")}${card("pFilter", "facebook", "Facebook", fbCount, pct(fbCount) + "% MXH", "facebook", "#1877f2")}${card("pFilter", "instagram", "Instagram", igCount, pct(igCount) + "% MXH", "instagram", "#e1306c")}${card("gTab", "", "Kho Gmail", gmCount, "Lưu trữ Email & Pass", "mail", "#ea4335")}${card("gptTab", "", "Kho ChatGPT", gptCount, "Mail, Pass, 2FA & Ngày dùng", "chatgpt", "#10a37f")}${stc("live", "check")}${stc("dead", "x")}${card("stale", "", "Cần kiểm tra", old, "Quá " + settings.staleDays + " ngày chưa kiểm tra", "clock", "#e5b53b")}</div>
+          v.innerHTML = `<div class="stats">${card("filter", "", "Tổng tài nguyên", n, `${fbCount} FB · ${igCount} IG · ${gmCount} Mail · ${gptCount} GPT`, "users", "#5b8cff")}${card("pFilter", "facebook", "Facebook", fbCount, pct(fbCount) + "% MXH", "facebook", "#1877f2")}${card("pFilter", "instagram", "Instagram", igCount, pct(igCount) + "% MXH", "instagram", "#e1306c")}${card("gTab", "", "Kho Mail", gmCount, "Lưu trữ Email & Pass", "mail", "#ea4335")}${card("gptTab", "", "Kho ChatGPT", gptCount, "Mail, Pass, 2FA & Ngày dùng", "chatgpt", "#10a37f")}${stc("live", "check")}${stc("dead", "x")}${card("stale", "", "Cần kiểm tra", old, "Quá " + settings.staleDays + " ngày chưa kiểm tra", "clock", "#e5b53b")}</div>
   <div class="grid"><section class="panel wide"><div class="head"><h2>Biến động 30 ngày</h2><span class="muted">Số tài khoản theo trạng thái</span></div>
   <div class="chart"><div class="yaxis"><span>${max}</span><span>${max / 2}</span><span>0</span></div><div class="trend">${days
     .map((d) => {
@@ -1279,6 +1314,7 @@
         if (typeof setInterval === "function") {
           totpTicker = setInterval(refreshTotpCells, 1000);
         }
+        const isOutlookRecord=a=>a.platform==='outlook'||(a.platform==='gmail'&&(/@(outlook|hotmail|live|msn)\.[a-z.]+$/i.test(a.email||'')||a.sec?.refreshToken));
         function isEduMailRecord(a) {
           const email = String(a.email || "").toLowerCase();
           const pass = String(secretsOf(a).pass || a.pass || "").toLowerCase();
@@ -1293,7 +1329,7 @@
 
         function filteredGmail() {
           const k = norm(qGmail);
-          let base = all().filter((a) => a.platform === "gmail");
+          let base = all().filter((a) => a.platform === "gmail" && !isOutlookRecord(a));
           if (mailSubTab === "edu") {
             base = base.filter((a) => isEduMailRecord(a));
           } else if (mailSubTab === "cloud") {
@@ -1349,7 +1385,7 @@
         }
 
         function gmailView(v, list) {
-          const allMails = list.filter((a) => a.platform === "gmail");
+          const allMails = list.filter((a) => a.platform === "gmail" && !isOutlookRecord(a));
           const eduCount = allMails.filter(isEduMailRecord).length;
           const cloudCount = allMails.length - eduCount;
 
@@ -1385,7 +1421,20 @@
   </div>`;
 
           const domainTab = `<button data-act="switchMailTab" data-v="domain" aria-pressed="${mailSubTab === "domain"}" class="${mailSubTab === "domain" ? "primary" : ""}">Mail domain</button>`;
-          const mailTabs = tabSwitcher.replace('</div>', domainTab + '</div>');
+          const outlookTab='<button data-act="switchMailTab" data-v="outlook" aria-pressed="'+(mailSubTab==='outlook')+'" class="'+(mailSubTab==='outlook'?'primary':'')+'">Outlook / Hotmail ('+list.filter(isOutlookRecord).length+')</button>';
+          const mailTabs = tabSwitcher.replace('</div>',outlookTab+domainTab+'</div>');
+          if(mailSubTab==='outlook'){
+            if(outlookHandle&&v.querySelector('[data-outlook-mail]')){outlookHandle.render();return}
+            v.innerHTML=mailTabs+'<section data-outlook-mail></section>';
+            if(!globalThis.OutlookMail||!globalThis.OutlookFormat){v.querySelector('[data-outlook-mail]').textContent='Chưa tải được tab Outlook. Hãy tải lại trang.';return}
+            outlookHandle=OutlookMail.mount(v.querySelector('[data-outlook-mail]'),{
+              rows:()=>all().filter(isOutlookRecord),canWrite,toast,copy,
+              save:saveOutlookRows,
+              remove:uid=>commit([],[uid]),
+              export:text=>save('outlook-hotmail-'+today()+'.txt',text),
+              read:readOutlookMailbox
+            });return;
+          }
           if (mailSubTab === "domain") {
             if (domainMailHandle && v.querySelector('[data-domain-mail]')) return;
             domainMailHandle?.destroy();
@@ -1729,7 +1778,7 @@
           <td data-label="Chọn"><input type="checkbox" data-gptsel="${u}" aria-label="Chọn ${email}" ${selChatGpt.has(a.uid) ? "checked" : ""}></td>
           <td data-label="Mail">
             <span class="sec"><span style="color:#10a37f;display:inline-flex">${icon("chatgpt")}</span><button type="button" class="link" data-act="cpGptField" data-v="${u}|email" title="Sao chép Mail &amp; tính ngày sử dụng" style="font-weight:600;color:var(--fg);text-decoration:none">${email}</button></span>
-            ${linkedMail ? `<div style="padding-left:22px;margin-top:2px"><button type="button" class="mini" data-act="${isEduMailRecord(linkedMail) ? "inboxTempMail" : "openCloudInbox"}" data-v="${esc(linkedMail.uid)}" style="padding:1px 6px;font-size:10.5px;border-color:#2fbf71;color:#2fbf71;background:rgba(47,191,113,0.08)" title="Mở hộp thư liên kết trong Kho Gmail">📬 Hộp thư &amp; OTP</button></div>` : ""}
+            ${linkedMail ? `<div style="padding-left:22px;margin-top:2px"><button type="button" class="mini" data-act="${isEduMailRecord(linkedMail) ? "inboxTempMail" : "openCloudInbox"}" data-v="${esc(linkedMail.uid)}" style="padding:1px 6px;font-size:10.5px;border-color:#2fbf71;color:#2fbf71;background:rgba(47,191,113,0.08)" title="Mở hộp thư liên kết trong Kho Mail">📬 Hộp thư &amp; OTP</button></div>` : ""}
           </td>
           <td data-label="Mật khẩu">${pass ? `<span class="sec"><span class="mono">${onPass ? esc(pass) : "••••••••"}</span>${ib("show", esc(passId), onPass ? "off" : "eye", onPass ? "Ẩn mật khẩu" : "Hiện mật khẩu")}${ib("cpGptField", `${u}|pass`, "copy", "Sao chép mật khẩu & tính ngày dùng")}</span>` : '<span class="muted">—</span>'}</td>
           <td data-label="2FA">${twofa ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button type="button" class="mini" data-act="cpGpt2fa" data-v="${u}" style="color:#10a37f;border-color:rgba(16,163,127,0.4);font-weight:600" title="Tạo &amp; sao chép mã 2FA 6 số ngay">${icon("key")} Lấy mã 2FA</button><span class="sec">${ib("show", esc(twofaId), onTwofa ? "off" : "eye", onTwofa ? "Ẩn secret 2FA" : "Hiện secret 2FA")}${ib("cpGptField", `${u}|twofa`, "copy", "Chép secret 2FA")}</span>${onTwofa ? `<div class="mono muted" style="font-size:11px;width:100%">${esc(twofa)}</div>` : ""}</div>` : '<span class="muted">—</span>'}</td>
@@ -2236,7 +2285,7 @@
               statusEl.innerHTML = `<span style="color:#2fbf71">✅ Đã tạo thành công ${created.length} mail! Đang lưu vào kho...</span>`;
               await commit(created);
               toast(`Đã thêm ${created.length} tài khoản mail ảo vào kho!`);
-              statusEl.innerHTML = `<span style="color:#2fbf71">✅ Đã lưu xong ${created.length} mail vào Kho Gmail!</span>`;
+              statusEl.innerHTML = `<span style="color:#2fbf71">✅ Đã lưu xong ${created.length} mail vào Kho Mail!</span>`;
               btnDo.textContent = "Hoàn tất";
               btnDo.onclick = () => d.close();
               btnDo.disabled = false;
@@ -3338,8 +3387,9 @@
                 const record = {
                   uid,
                   email: item.email,
-                  platform: "gmail",
-                  sec: { pass: item.pass },
+                  platform: item.refreshToken?"outlook":"gmail",
+                  sec: { pass: item.pass,...(item.refreshToken?{refreshToken:item.refreshToken,clientId:item.clientId}:{}) },
+                  recoveryEmail: item.recoveryEmail||old?.recoveryEmail||"",
                   pass: item.pass,
                   note: item.note || old?.note || "",
                   status: old?.status || "live",
@@ -3852,7 +3902,7 @@
   <div class="full" style="display:grid;gap:6px">
     <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div style="flex:1;min-width:210px;position:relative">
-        <label style="margin:0">Tìm nhanh từ Kho Gmail (${mailPool.length})
+        <label style="margin:0">Tìm nhanh từ Kho Mail (${mailPool.length})
           <input id="ePickMailSearch" placeholder="Gõ tên mail hoặc @tên-miền để lọc..." autocomplete="off" spellcheck="false">
         </label>
         <div id="ePickMailList" hidden style="position:absolute;left:0;right:0;top:100%;margin-top:4px;max-height:220px;overflow-y:auto;background:var(--raise);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 28px rgba(0,0,0,0.5);z-index:20"></div>
@@ -5154,16 +5204,19 @@
           });
         }
         $("#btnAdd").onclick = () => {
+          if(route()==="gmail"&&mailSubTab==="outlook")return outlookHandle?.editor();
           if (route() === "gmail") openGmail();
           else if (route() === "chatgpt") openChatGpt();
           else openAccount();
         };
         $("#btnImport").onclick = () => {
+          if(route()==="gmail"&&mailSubTab==="outlook")return outlookHandle?.importRows();
           if (route() === "gmail") importGmailDialog();
           else if (route() === "chatgpt") importChatGptDialog();
           else importDialog();
         };
         $("#btnExport").onclick = () => {
+          if(route()==="gmail"&&mailSubTab==="outlook")return outlookHandle?.exportRows();
           if (route() === "gmail") exportGmailDialog();
           else if (route() === "chatgpt") exportChatGptDialog();
           else exportDialog();

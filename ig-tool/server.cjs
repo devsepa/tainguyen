@@ -21,6 +21,8 @@ const STATIC_ALLOWLIST=new Map([
   ['/ig-tool-ui.js','ig-tool-ui.js'],
   ['/ig-tool-ui.css','ig-tool-ui.css'],
   ['/domain-mail.js','domain-mail.js'],
+  ['/outlook-format.js','outlook-format.js'],
+  ['/outlook-mail.js','outlook-mail.js'],
 ]);
 const MIME={
   '.html':'text/html; charset=utf-8',
