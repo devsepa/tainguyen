@@ -8,7 +8,7 @@ test('Outlook tab imports 5 fields, masks tokens, reads mail, edits and uses tra
  cloudApi={membership:async()=>'admin',load:async()=>({resources:[...records.values()].map(data=>({uid:data.uid,data,revision:rev})),meta}),trashReady:async()=>true,apply:async changes=>{for(const c of changes)c.data===null?records.delete(c.uid):records.set(c.uid,c.data);return {resources:changes.map(c=>({uid:c.uid,revision:++rev})),meta:[{key:'daily',revision:++rev,data:{days:{}}}]}}};
  authClient={auth:{getSession:async()=>({data:{session:{access_token:'test.jwt.token'}},error:null})}};
  mailSubTab='outlook';await loadSession({user:{id:'owner',email:'nguyenduy22.contact@gmail.com'}},true);
- },get,all};`);
+ },get,all,async ownersTest(on){if(on)await commit([{uid:'tt_owner_one',platform:'tiktok',email:' TEST@OUTLOOK.COM ',status:'live'},{uid:'tt_owner_two',platform:'tiktok',email:'test@outlook.com',status:'live'},{uid:'tt_unrelated',platform:'tiktok',email:'other@example.com',status:'live'}]);else await commit([],['tt_owner_one','tt_owner_two','tt_unrelated']);}};`);
  await page.route('**/*',async r=>{const u=new URL(r.request().url());
   if(u.hostname==='uecdimszburryafqtszf.supabase.co'){
    assert(u.pathname.endsWith('/read-hotmail'));const body=r.request().postDataJSON();assert.deepEqual(Object.keys(body),['uid']);
@@ -26,6 +26,12 @@ test('Outlook tab imports 5 fields, masks tokens, reads mail, edits and uses tra
  await page.locator('[data-om-submit]').click();await page.waitForSelector('[data-om="read"]');
  const row=await page.evaluate(()=>outlookTest.all()[0]);assert.equal(row.platform,'outlook');assert.equal(row.sec.refreshToken,'qa-refresh-token');assert.equal(row.sec.clientId,client);assert.equal(row.recoveryEmail,'backup@example.com');
  const table=await page.locator('[data-outlook-mail]').innerText();assert(!table.includes('qa-password'));assert(!table.includes('qa-refresh-token'));assert(!table.includes(client));
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ await page.locator('[data-om="copyFull"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
+ await page.locator('[data-om="copyPass"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password');
+ await page.locator('[data-om="copyAll"]').click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'test@outlook.com|qa-password|qa-refresh-token|'+client+'|backup@example.com');
+ await page.evaluate(()=>outlookTest.ownersTest(true));assert.equal(await page.locator('[data-om="owner"]').count(),2);assert.match(await page.locator('[data-outlook-mail]').innerText(),/Trùng mail · 2 TikTok/);assert(!await page.locator('[data-outlook-mail]').innerText().then(s=>s.includes('tt_unrelated')));
+ await page.locator('[data-om="owner"]').first().click();await page.waitForSelector('#drawer[open]');assert.equal(await page.locator('#e-uid').inputValue(),'tt_owner_one');await page.locator('[data-act="closeDrawer"]').click();await page.evaluate(()=>outlookTest.ownersTest(false));
  await page.locator('[data-om="read"]').click();await page.waitForSelector('[data-om-messages] details');assert.equal(await page.locator('[data-om-messages] script').count(),0);await page.locator('[data-om-messages] summary').click();assert.match(await page.locator('[data-om-messages]').innerText(),/123456/);
  await page.locator('[data-om-cancel]').click();await page.locator('[data-om="edit"]').click();assert.equal(await page.locator('[data-om-field="refreshToken"]').getAttribute('type'),'password');
  await page.locator('[data-om-field="recoveryEmail"]').fill('changed@example.com');await page.locator('[data-om-submit]').click();await page.waitForFunction(()=>outlookTest.all()[0].recoveryEmail==='changed@example.com');

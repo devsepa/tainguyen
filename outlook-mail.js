@@ -37,17 +37,37 @@
    dialog('Xuất Outlook / Hotmail','<p>File TXT chứa đầy đủ mật khẩu và token của các tài khoản đang lọc.</p><label style="display:flex;gap:8px"><input type="checkbox" data-om-consent required>Tôi muốn xuất đầy đủ thông tin</label>',async()=>{const rows=visible();if(!rows.length)throw Error('Không có tài khoản để xuất');await ctx.export(rows.map(a=>[a.email,a.sec?.pass||'',a.sec?.refreshToken||'',a.sec?.clientId||'',a.recoveryEmail||''].join('|')).join('\r\n'));});
   }
   const visible=()=>ctx.rows().filter(a=>[a.email,a.recoveryEmail,a.note].join(' ').toLowerCase().includes(query.toLowerCase()));
+  const formatRow=a=>[a.email,a.sec?.pass||'',a.sec?.refreshToken||'',a.sec?.clientId||'',a.recoveryEmail||''].join('|');
+  function ownersCell(a){
+   const owners=ctx.owners?.(a.email)||[];
+   return owners.length?'<span class="pill" style="--c:'+(owners.length>1?'#e5b53b':'#25f4ee')+'">'+(owners.length>1?'Trùng mail · '+owners.length+' TikTok':'Đã gắn TikTok')+'</span>'+owners.map(owner=>'<button class="link mono" style="display:block;margin-top:5px" data-om="owner" data-owner="'+esc(owner.uid)+'" title="Xem tài khoản TikTok sở hữu mail">TikTok · @'+esc(String(owner.uid).replace(/^@/,''))+'</button>').join(''):'<span class="muted">Chưa gắn TikTok</span>';
+  }
   function render(){
-   if(dead)return;host.innerHTML='<section class="panel"><h2>Outlook / Hotmail ('+ctx.rows().length+')</h2><p class="muted">Lưu token để đọc thư bằng Microsoft Graph. Token phải còn hiệu lực và có quyền Mail.Read.</p><div class="tools"><input data-om-search placeholder="Tìm mail hoặc email khôi phục" value="'+esc(query)+'"><button data-om="add" '+(ctx.canWrite()?'':'disabled')+'>Thêm</button><button data-om="import" '+(ctx.canWrite()?'':'disabled')+'>Nhập 5 cột</button><button data-om="export">Xuất TXT</button></div><div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Mail</th><th>Recovery email</th><th>Trạng thái</th><th>Lần đọc gần nhất</th><th>Thao tác</th></tr></thead><tbody>'+visible().map(a=>'<tr><td>'+esc(a.email)+'</td><td>'+esc(a.recoveryEmail||'—')+'</td><td>'+esc(a.mailReadStatus||'Chưa đọc')+'</td><td>'+esc(a.mailReadAt?new Date(a.mailReadAt).toLocaleString('vi-VN'):'—')+'</td><td><button data-om="read" data-uid="'+esc(a.uid)+'">Đọc thư</button> <button data-om="edit" data-uid="'+esc(a.uid)+'" '+(ctx.canWrite()?'':'disabled')+'>Sửa</button> <button data-om="copy" data-uid="'+esc(a.uid)+'">Sao chép</button> <button data-om="delete" data-uid="'+esc(a.uid)+'" '+(ctx.canWrite()?'':'disabled')+'>Xoá</button></td></tr>').join('')+'</tbody></table></div>'+(visible().length?'':'<p class="empty">Chưa có tài khoản Outlook / Hotmail phù hợp.</p>')+'</section>';
+   if(dead)return;host.innerHTML='<section class="panel"><h2>Outlook / Hotmail ('+ctx.rows().length+')</h2><p class="muted">Lưu token để đọc thư bằng Microsoft Graph. Token phải còn hiệu lực và có quyền Mail.Read.</p><div class="tools"><input data-om-search placeholder="Tìm mail hoặc email khôi phục" value="'+esc(query)+'"><button data-om="add" '+(ctx.canWrite()?'':'disabled')+'>Thêm</button><button data-om="import" '+(ctx.canWrite()?'':'disabled')+'>Nhập 5 cột</button><button data-om="export">Xuất TXT</button></div><div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Mail</th><th>Recovery email</th><th>TikTok</th><th>Trạng thái</th><th>Lần đọc gần nhất</th><th>Thao tác</th></tr></thead><tbody>'+visible().map(a=>'<tr><td>'+esc(a.email)+'</td><td>'+esc(a.recoveryEmail||'—')+'</td><td>'+esc(a.mailReadStatus||'Chưa đọc')+'</td><td>'+esc(a.mailReadAt?new Date(a.mailReadAt).toLocaleString('vi-VN'):'—')+'</td><td><button data-om="read" data-uid="'+esc(a.uid)+'">Đọc thư</button> <button data-om="edit" data-uid="'+esc(a.uid)+'" '+(ctx.canWrite()?'':'disabled')+'>Sửa</button> <button data-om="copy" data-uid="'+esc(a.uid)+'">Sao chép</button> <button data-om="delete" data-uid="'+esc(a.uid)+'" '+(ctx.canWrite()?'':'disabled')+'>Xoá</button></td></tr>').join('')+'</tbody></table></div>'+(visible().length?'':'<p class="empty">Chưa có tài khoản Outlook / Hotmail phù hợp.</p>')+'</section>';
+   host.querySelector('thead tr').children[2].textContent='TikTok sở hữu mail';
+   host.querySelector('h2').insertAdjacentHTML('afterend','<p class="muted">Định dạng sao chép: <code>Mail|Pass|Refresh_token|Client_id|Recovery_email</code></p>');
+   host.querySelector('[data-om="export"]').insertAdjacentHTML('afterend','<button data-om="copyAll">Chép danh sách 5 cột</button>');
+   const displayed=visible();
+   host.querySelectorAll('tbody tr').forEach((tr,index)=>{
+    const a=displayed[index];tr.children[1].insertAdjacentHTML('afterend','<td>'+ownersCell(a)+'</td>');
+    const button=tr.querySelector('[data-om="copy"]');button.textContent='Chép Mail';
+    button.insertAdjacentHTML('afterend',' <button data-om="copyPass" data-uid="'+esc(a.uid)+'">Mail|Pass</button> <button data-om="copyFull" data-uid="'+esc(a.uid)+'" title="Mail|Pass|Refresh_token|Client_id|Recovery_email">Chép 5 cột</button>');
+    const actions=button.parentElement;actions.style.whiteSpace='normal';actions.style.minWidth='220px';
+    const wrap=document.createElement('div');wrap.style.cssText='display:flex;flex-wrap:wrap;gap:5px';while(actions.firstChild)wrap.append(actions.firstChild);actions.append(wrap);
+   });
    host.querySelector('[data-om-search]').oninput=e=>{query=e.target.value;const pos=e.target.selectionStart;render();const input=host.querySelector('[data-om-search]');input.focus();input.setSelectionRange(pos,pos)};
    host.onclick=async e=>{
     const b=e.target.closest('[data-om]');if(!b||b.disabled)return;
     const a=ctx.rows().find(a=>a.uid===b.dataset.uid);
     try{
      if(b.dataset.om==='add')return editor();if(b.dataset.om==='import')return importRows();if(b.dataset.om==='export')return exportRows();
+     if(b.dataset.om==='copyAll')return ctx.copy(visible().map(formatRow).join('\r\n'),'Đã sao chép danh sách đủ 5 cột');
+     if(b.dataset.om==='owner')return ctx.openOwner?.(b.dataset.owner);
      if(!a)throw Error('Không tìm thấy tài khoản');
      if(b.dataset.om==='edit')return editor(a.uid);
      if(b.dataset.om==='copy')return ctx.copy(a.email,'Đã sao chép email');
+     if(b.dataset.om==='copyPass')return ctx.copy([a.email,a.sec?.pass||''].join('|'),'Đã sao chép Mail|Pass');
+     if(b.dataset.om==='copyFull')return ctx.copy(formatRow(a),'Đã sao chép đủ 5 cột');
      if(b.dataset.om==='delete')return dialog('Chuyển vào thùng rác','<p>'+esc(a.email)+' sẽ được giữ trong thùng rác để khôi phục.</p>',async()=>{if(await ctx.remove(a.uid)===false)return false;ctx.toast('Đã chuyển vào thùng rác')});
      if(b.dataset.om==='read'){
       const d=dialog('Hộp thư '+a.email,'<p data-om-status>Đang đọc thư…</p><div data-om-messages></div>');

@@ -74,7 +74,7 @@
     <script src="./ig-tool-ui.js?v=1"></script>
     <script src="./domain-mail.js?v=1"></script>
     <script src="./outlook-format.js?v=1"></script>
-    <script src="./outlook-mail.js?v=2"></script>
+    <script src="./outlook-mail.js?v=3"></script>
     <script>
       (() => {
         "use strict";
@@ -1499,6 +1499,8 @@
             if(!globalThis.OutlookMail||!globalThis.OutlookFormat){v.querySelector('[data-outlook-mail]').textContent='Chưa tải được tab Outlook. Hãy tải lại trang.';return}
             outlookHandle=OutlookMail.mount(v.querySelector('[data-outlook-mail]'),{
               rows:()=>all().filter(isOutlookRecord),canWrite,toast,copy,
+              owners:email=>all().filter(a=>a.platform==='tiktok'&&String(a.email||'').trim().toLowerCase()===String(email||'').trim().toLowerCase()),
+              openOwner:uid=>openAccount(uid),
               save:saveOutlookRows,
               remove:uid=>commit([],[uid]),
               export:text=>save('outlook-hotmail-'+today()+'.txt',text),
