@@ -22,7 +22,14 @@ export function createHotmailHandler(env,fetcher=fetch){
    async function renew(){
     const response=await fetcher('https://login.microsoftonline.com/common/oauth2/v2.0/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:client,refresh_token:refresh,grant_type:'refresh_token',scope:'https://graph.microsoft.com/Mail.Read offline_access'}).toString(),signal:AbortSignal.timeout(20000)});
     const data=await response.json();
-    if(!response.ok||!data.access_token)throw fail(data.error==='invalid_client'?'client_configuration_required':'reconnect_required',409);
+    if(!response.ok||!data.access_token){
+     const codes=Array.isArray(data.error_codes)?data.error_codes:[];
+     const code=codes.includes(70000)?'refresh_token_invalid':
+      data.error==='invalid_client'||data.error==='unauthorized_client'?'client_configuration_required':
+      data.error==='invalid_scope'||codes.includes(65001)?'mail_permission_required':
+      data.error==='temporarily_unavailable'||data.error==='server_error'?'microsoft_unavailable':'reconnect_required';
+     throw fail(code,code==='microsoft_unavailable'?503:409);
+    }
     access=data.access_token;refresh=data.refresh_token||refresh;
     await db('mxh_outlook_tokens?on_conflict=resource_uid',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({resource_uid:uid,source_hash:hash,refresh_token:refresh,access_token:access,expires_at:new Date(Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000).toISOString()})});
    }

@@ -1,7 +1,8 @@
 (function(root){
  'use strict';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const errors={unauthorized:'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.',owner_only:'Chỉ chủ kho được đọc Outlook.',oauth_required:'Thiếu Refresh token hoặc Client ID.',reconnect_required:'Token hết hạn/bị thu hồi hoặc chưa có quyền Microsoft Graph Mail.Read. Cần kết nối lại.',client_configuration_required:'Client ID yêu cầu cấu hình ứng dụng Microsoft bổ sung.',mail_permission_required:'Ứng dụng chưa có quyền đọc thư Microsoft Graph Mail.Read.',rate_limited:'Microsoft giới hạn yêu cầu. Hãy chờ rồi tải lại.',database_unavailable:'Dịch vụ lưu token chưa sẵn sàng.',not_found:'Tài khoản không còn trong kho.'};
+ const errors={unauthorized:'Phiên đăng nhập hết hạn. Hãy đăng nhập lại.',owner_only:'Chỉ chủ kho được đọc Outlook.',oauth_required:'Thiếu Refresh token hoặc Client ID.',reconnect_required:'Microsoft không chấp nhận phiên OAuth. Cần cấp lại token và cập nhật trong mục Sửa.',client_configuration_required:'Client ID yêu cầu cấu hình ứng dụng Microsoft bổ sung.',mail_permission_required:'Ứng dụng chưa có quyền đọc thư Microsoft Graph Mail.Read.',rate_limited:'Microsoft giới hạn yêu cầu. Hãy chờ rồi tải lại.',database_unavailable:'Dịch vụ lưu token chưa sẵn sàng.',not_found:'Tài khoản không còn trong kho.'};
+ errors.refresh_token_invalid='Microsoft báo AADSTS70000: Refresh token không hợp lệ. Vào Sửa và nhập lại đúng cặp Refresh token + Client ID được cấp cùng nhau.';
  function mount(host,ctx){
   let query='',dead=false;const dialogs=new Set();
   function dialog(title,body,submit){
